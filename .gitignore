@@ -1,0 +1,22 @@
+# 构建产物
+.gradle/
+.idea/
+**/build/
+local.properties
+*.iml
+*.apk
+*.aab
+captures/
+*.log
+
+# 签名与密钥（务必不要提交）
+*.jks
+*.keystore
+keystore/
+*.p12
+*.pem
+
+# 本地缓存 / 输出
+.cache/
+dist/
+tools/__pycache__/

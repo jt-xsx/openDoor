@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 固定 1x1：不可拖拽改格子大小，只调节单元内的显示大小（小/中/大） -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:configure="top.rpone.qinlinopen.widget.DoorWidgetConfigureActivity"
+    android:initialKeyguardLayout="@layout/widget_cell_medium"
+    android:initialLayout="@layout/widget_cell_medium"
+    android:maxHeight="40dp"
+    android:maxResizeHeight="40dp"
+    android:maxResizeWidth="40dp"
+    android:maxWidth="40dp"
+    android:minHeight="40dp"
+    android:minResizeHeight="40dp"
+    android:minResizeWidth="40dp"
+    android:minWidth="40dp"
+    android:previewLayout="@layout/widget_cell_medium"
+    android:resizeMode="none"
+    android:targetCellHeight="1"
+    android:targetCellWidth="1"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />
