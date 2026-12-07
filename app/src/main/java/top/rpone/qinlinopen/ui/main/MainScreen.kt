@@ -216,6 +216,15 @@ internal fun MainScreen(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
+      state.lastMessage?.let { last ->
+        item {
+          Text(
+            "上次操作：$last",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
     } else {
       // ---- 常用钥匙 ----
       item {
@@ -258,7 +267,8 @@ internal fun MainScreen(
             OutlinedButton(onClick = onRefresh, enabled = !state.busy) { Text("刷新") }
           }
           Text(
-            "点 ⋮ 或长按钥匙：自定义名称 / 设为常用 / 禁用；长按右侧手柄可拖动排序",
+            "点 ⋮ 或长按钥匙：自定义名称 / 设为常用 / 禁用；长按右侧手柄可拖动排序。\n" +
+              "接口返回成功＝指令已下发，门禁响应可能延迟 1–3 秒；没反应可稍等再点一次（失败会自动重试）。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -319,6 +329,16 @@ internal fun MainScreen(
             )
           },
         )
+      }
+
+      state.lastMessage?.let { last ->
+        item {
+          Text(
+            "上次操作：$last",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
 
       item {

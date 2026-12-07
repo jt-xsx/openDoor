@@ -77,7 +77,7 @@ class DoorWidgetProvider : AppWidgetProvider() {
             "测试钥匙：模拟开门成功（不会真的开门）"
           } else {
             val configuration = store.load() ?: error("请先登录")
-            QinlinApi(context).openDoor(configuration.sessionId, key).ifBlank { "开门成功" }
+            QinlinApi(context).openDoor(configuration.sessionId, key).ifBlank { "开门指令已下发" }
           }
         }
       Handler(Looper.getMainLooper()).post {

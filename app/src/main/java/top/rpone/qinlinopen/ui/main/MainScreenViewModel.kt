@@ -22,6 +22,8 @@ import top.rpone.qinlinopen.data.SavedConfiguration
 import top.rpone.qinlinopen.data.SecureStore
 import top.rpone.qinlinopen.data.TestKeys
 import top.rpone.qinlinopen.util.DoorSound
+
+import java.io.IOException
 import top.rpone.qinlinopen.widget.DoorWidgetProvider
 
 data class MainScreenUiState(
@@ -32,6 +34,8 @@ data class MainScreenUiState(
   val doors: List<DoorEntry> = emptyList(),
   val openingDoorId: String? = null,
   val successfulDoorId: String? = null,
+  /** 最近一次操作的结果文案，显示在列表底部用于排查。 */
+  val lastMessage: String? = null,
 ) {
   /** 常用钥匙：置顶快捷区，按列表顺序展示。 */
   val favorites: List<DoorEntry>
@@ -150,8 +154,26 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         it.copy(busy = true, openingDoorId = entry.id, successfulDoorId = null)
       }
       try {
-        withContext(Dispatchers.IO) { api.openDoor(current.sessionId, entry.key) }
-        showMessage("开门成功")
+        // 失败时自动重试（最多 3 次）：门禁接口偶发超时/繁忙，手动连点才能成功的情况由此改善
+        val message =
+          withContext(Dispatchers.IO) {
+            var last: Exception? = null
+            for (attempt in 1..3) {
+              try {
+                return@withContext api.openDoor(current.sessionId, entry.key)
+              } catch (error: QinlinApiException) {
+                if (error.code == 401) throw error
+                last = error
+                if (attempt < 3) delay(700)
+              } catch (error: IOException) {
+                last = error
+                if (attempt < 3) delay(700)
+              }
+            }
+            throw last ?: IllegalStateException("开门失败")
+          }
+        // 接口返回成功只代表「指令已下发」，门禁设备执行可能延迟
+        showMessage(message.ifBlank { "开门指令已下发" })
         DoorSound.play(getApplication())
         _uiState.update {
           it.copy(busy = false, openingDoorId = null, successfulDoorId = entry.id)
@@ -286,6 +308,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   }
 
   private fun showMessage(message: String) {
+    _uiState.update { it.copy(lastMessage = message) }
     _messages.tryEmit(message)
   }
 }
