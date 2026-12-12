@@ -148,7 +148,7 @@ class DoorWidgetConfigureActivity : ComponentActivity() {
         )
       } catch (error: Exception) {
         if (error is QinlinApiException && error.code == 401) {
-          store.clear()
+          store.clearCredentials()
           PickerState.LoggedOut
         } else {
           PickerState.Error(error.message?.takeIf(String::isNotBlank) ?: "读取钥匙失败")

@@ -24,6 +24,13 @@ class SecureStore(context: Context) {
   private val preferences =
     context.getSharedPreferences("qinlin_open_secure", Context.MODE_PRIVATE)
 
+  /**
+   * 与登录会话无关的本机配置（钥匙标签/常用/禁用、排序、上次手机号）。
+   * 单独放一个明文 SharedPreferences，并在备份规则里包含它：
+   * 会话过期、退出登录、重装/换机时这些设置都能保留。
+   */
+  private val prefs = context.getSharedPreferences("qinlin_open_prefs", Context.MODE_PRIVATE)
+
   fun load(): SavedConfiguration? {
     val encrypted = preferences.getString(PREF_CREDENTIALS, null) ?: return null
     return runCatching {
@@ -86,15 +93,16 @@ class SecureStore(context: Context) {
   fun saveDoorOrder(doors: List<DoorKey>) {
     val order = JSONArray()
     doors.forEach { order.put(it.stableId) }
-    preferences.edit().putString(PREF_DOOR_ORDER, encrypt(order.toString())).apply()
+    prefs.edit().putString(PREF_DOOR_ORDER, order.toString()).apply()
   }
 
   // ---- 钥匙本地偏好：标签 / 常用 / 禁用 -------------------------------------------------
 
   fun loadKeyPrefs(): Map<String, KeyPrefs> {
-    val encrypted = preferences.getString(PREF_KEY_PREFS, null) ?: return emptyMap()
+    val raw = prefs.getString(PREF_KEY_PREFS, null) ?: migrateLegacyKeyPrefs()
+    if (raw.isNullOrBlank()) return emptyMap()
     return runCatching {
-        val root = JSONObject(decrypt(encrypted))
+        val root = JSONObject(raw)
         val result = mutableMapOf<String, KeyPrefs>()
         val keys = root.keys()
         while (keys.hasNext()) {
@@ -112,9 +120,9 @@ class SecureStore(context: Context) {
       .getOrDefault(emptyMap())
   }
 
-  fun saveKeyPrefs(prefs: Map<String, KeyPrefs>) {
+  fun saveKeyPrefs(values: Map<String, KeyPrefs>) {
     val root = JSONObject()
-    prefs.forEach { (id, value) ->
+    values.forEach { (id, value) ->
       if (value != KeyPrefs()) {
         root.put(
           id,
@@ -125,7 +133,7 @@ class SecureStore(context: Context) {
         )
       }
     }
-    preferences.edit().putString(PREF_KEY_PREFS, encrypt(root.toString())).apply()
+    prefs.edit().putString(PREF_KEY_PREFS, root.toString()).apply()
   }
 
   fun saveKeyPref(id: String, prefs: KeyPrefs) {
@@ -165,16 +173,48 @@ class SecureStore(context: Context) {
     if (configuration.selectedKey != null) save(configuration.copy(selectedKey = null))
   }
 
+  /** 只清除登录会话，保留标签 / 常用 / 禁用 / 排序 / 组件绑定。 */
+  fun clearCredentials() {
+    preferences.edit().remove(PREF_CREDENTIALS).apply()
+  }
+
+  /** 彻底清除本机数据（含所有配置），仅在用户主动要求时使用。 */
   fun clear() {
     preferences.edit().clear().apply()
+    prefs.edit().clear().apply()
+  }
+
+  fun saveLastPhone(phone: String) {
+    prefs.edit().putString(PREF_LAST_PHONE, phone).apply()
+  }
+
+  fun loadLastPhone(): String = prefs.getString(PREF_LAST_PHONE, "") ?: ""
+
+  // ---- 旧版本迁移：配置原本加密存在 secure 文件里 --------------------------------
+
+  private fun migrateLegacyKeyPrefs(): String? {
+    val encrypted = preferences.getString(PREF_KEY_PREFS, null) ?: return null
+    val plain = runCatching { decrypt(encrypted) }.getOrNull() ?: return null
+    prefs.edit().putString(PREF_KEY_PREFS, plain).apply()
+    preferences.edit().remove(PREF_KEY_PREFS).apply()
+    return plain
+  }
+
+  private fun migrateLegacyOrder(): String? {
+    val encrypted = preferences.getString(PREF_DOOR_ORDER, null) ?: return null
+    val plain = runCatching { decrypt(encrypted) }.getOrNull() ?: return null
+    prefs.edit().putString(PREF_DOOR_ORDER, plain).apply()
+    preferences.edit().remove(PREF_DOOR_ORDER).apply()
+    return plain
   }
 
   private fun widgetPreference(appWidgetId: Int) = "$PREF_WIDGET_PREFIX$appWidgetId"
 
   private fun loadDoorOrder(): List<String> {
-    val encrypted = preferences.getString(PREF_DOOR_ORDER, null) ?: return emptyList()
+    val raw = prefs.getString(PREF_DOOR_ORDER, null) ?: migrateLegacyOrder()
+    if (raw.isNullOrBlank()) return emptyList()
     return runCatching {
-        val order = JSONArray(decrypt(encrypted))
+        val order = JSONArray(raw)
         List(order.length()) { index -> order.getString(index) }
       }
       .getOrDefault(emptyList())
@@ -245,6 +285,7 @@ class SecureStore(context: Context) {
     private const val PREF_CREDENTIALS = "credentials"
     private const val PREF_DOOR_ORDER = "door_order"
     private const val PREF_KEY_PREFS = "key_prefs"
+    private const val PREF_LAST_PHONE = "last_phone"
     private const val PREF_WIDGET_PREFIX = "widget_key_"
     private const val PREF_WIDGET_SCALE_PREFIX = "widget_scale_"
     private const val KEY_ALIAS = "qinlin_open_credentials_v1"

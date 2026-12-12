@@ -49,7 +49,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   private val _uiState =
     MutableStateFlow(
       MainScreenUiState(
-        phone = configuration?.phone.orEmpty(),
+        phone = configuration?.phone?.takeIf { it.isNotBlank() } ?: store.loadLastPhone(),
         loggedIn = configuration != null,
       )
     )
@@ -103,6 +103,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
           selectedKey = null,
         )
       store.save(requireNotNull(configuration))
+      store.saveLastPhone(phone)
       _uiState.update {
         it.copy(
           loggedIn = true,
@@ -243,11 +244,12 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
   fun logout() {
     configuration = null
-    store.clear()
-    _uiState.value = MainScreenUiState()
+    // 只清登录会话，保留钥匙名称 / 常用 / 禁用 / 排序 / 组件绑定
+    store.clearCredentials()
+    _uiState.value = MainScreenUiState(phone = store.loadLastPhone())
     showTestKey()
     DoorWidgetProvider.updateAll(getApplication())
-    showMessage("已退出")
+    showMessage("已退出，本机配置已保留")
   }
 
   private fun updateEntry(id: String, transform: (DoorEntry) -> DoorEntry) {
@@ -291,8 +293,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
   private fun handleRequestError(error: Exception) {
     if (error is QinlinApiException && error.code == 401) {
+      val phone = configuration?.phone?.takeIf { it.isNotBlank() } ?: store.loadLastPhone()
       configuration = null
-      store.clear()
+      // 会话过期只清会话，配置保留，重新登录后自动恢复
+      store.clearCredentials()
       _uiState.update {
         it.copy(
           loggedIn = false,
@@ -300,9 +304,12 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
           doors = emptyList(),
           openingDoorId = null,
           successfulDoorId = null,
+          phone = phone,
         )
       }
       DoorWidgetProvider.updateAll(getApplication())
+      showMessage("登录已过期，请重新登录；名称/常用/排序等配置已保留")
+      return
     }
     showMessage(error.message?.takeIf(String::isNotBlank) ?: "请求失败")
   }
